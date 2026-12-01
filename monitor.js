@@ -31,6 +31,49 @@ function webAddress(text) {
   }
 }
 
+function webFrame(url, title) {
+  const frame = document.createElement('iframe');
+  frame.title = title;
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-presentation');
+  frame.allowFullscreen = true;
+  frame.src = url.href;
+  return frame;
+}
+
+function showAddress(viewport, url, title) {
+  const twitchHost = ['twitch.tv', 'www.twitch.tv', 'm.twitch.tv'].includes(url.hostname);
+  const match = twitchHost && url.pathname.match(/^\/([a-z0-9_]{1,25})\/?$/i);
+  const channel = match && match[1].toLowerCase();
+  const sitePages = ['directory', 'downloads', 'drops', 'inventory', 'jobs', 'login', 'messages', 'search', 'settings', 'signup', 'subscriptions', 'turbo', 'videos', 'wallet'];
+  const embedChannel = Boolean(channel && !sitePages.includes(channel));
+  viewport.classList.toggle('twitch-channel', embedChannel);
+  if (!embedChannel) {
+    viewport.replaceChildren(webFrame(url, title + ' · ' + url.hostname));
+    return;
+  }
+  if (!location.hostname) {
+    viewport.textContent = 'Para cargar Twitch, abre el mosaico desde su web publicada o desde localhost.';
+    return;
+  }
+  const player = new URL('https://player.twitch.tv/');
+  player.searchParams.set('channel', channel);
+  player.searchParams.set('autoplay', 'false');
+  const chat = new URL('/embed/' + channel + '/chat', 'https://www.twitch.tv');
+  const parents = new Set([location.hostname]);
+  for (const origin of Array.from(location.ancestorOrigins || [])) {
+    if (/^https?:\/\//.test(origin)) parents.add(new URL(origin).hostname);
+  }
+  for (const domain of parents) {
+    player.searchParams.append('parent', domain);
+    chat.searchParams.append('parent', domain);
+  }
+  const videoFrame = webFrame(player, 'Directo de ' + channel);
+  videoFrame.allow = 'fullscreen; picture-in-picture; autoplay; encrypted-media';
+  const chatFrame = webFrame(chat, 'Chat de ' + channel);
+  chatFrame.sandbox.add('allow-popups-to-escape-sandbox', 'allow-storage-access-by-user-activation');
+  viewport.replaceChildren(videoFrame, chatFrame);
+}
+
 function addPanel() {
   if (wall.childElementCount >= panelLimit) return;
   const panel = template.content.firstElementChild.cloneNode(true);
@@ -48,12 +91,7 @@ function addPanel() {
       input.reportValidity();
       return;
     }
-    const frame = document.createElement('iframe');
-    frame.title = title + ' · ' + url.hostname;
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-presentation');
-    frame.allowFullscreen = true;
-    frame.src = url.href;
-    viewport.replaceChildren(frame);
+    showAddress(viewport, url, title);
     input.value = url.href;
     panel.querySelector('a').href = url.href;
     panel.querySelector('footer').hidden = false;
